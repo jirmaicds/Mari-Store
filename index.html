@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#2563EB" />
+    <meta name="description" content="Mari Store — track products and compare market vs your prices." />
+    <title>Mari Store</title>
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Mari Store" />
+    <link rel="stylesheet" href="./css/styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="appbar" id="appbar">
+        <div class="appbar-title" id="appbar-title">Mari Store</div>
+        <button class="install-btn" id="install-btn" hidden>
+          <span class="install-icon">⬇</span> Install
+        </button>
+      </header>
+
+      <main id="view" class="view"></main>
+
+      <nav class="tabbar" id="tabbar" hidden>
+        <button class="tab" data-route="#/">
+          <span class="tab-icon">🏠</span><span class="tab-label">Home</span>
+        </button>
+        <button class="tab" data-route="#/products">
+          <span class="tab-icon">📦</span><span class="tab-label">Products</span>
+        </button>
+        <button class="tab" data-route="#/profile">
+          <span class="tab-icon">👤</span><span class="tab-label">Profile</span>
+        </button>
+      </nav>
+
+      <!-- iOS / manual install helper -->
+      <div class="install-hint" id="install-hint" hidden>
+        <div class="install-hint-card">
+          <p><strong>Add Mari Store to your home screen</strong></p>
+          <p id="install-hint-text"></p>
+          <button class="btn btn-secondary" id="install-hint-close">Got it</button>
+        </div>
+      </div>
+
+      <div class="toast" id="toast" hidden></div>
+    </div>
+
+    <!-- Supabase JS client (CDN) -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="./js/config.js"></script>
+    <script src="./js/app.js"></script>
+  </body>
+</html>
