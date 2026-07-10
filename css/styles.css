@@ -1,19 +1,19 @@
 :root {
-  --primary: #2563eb;
-  --primary-dark: #1d4ed8;
-  --background: #f8fafc;
+  --primary: #15803d;
+  --primary-dark: #14532d;
+  --background: #f6f7f2;
   --surface: #ffffff;
-  --text: #0f172a;
-  --text-secondary: #64748b;
-  --border: #e2e8f0;
-  --success: #10b981;
-  --warning: #f59e0b;
-  --danger: #ef4444;
+  --text: #1a2e1a;
+  --text-secondary: #5f6b5f;
+  --border: #dce5d8;
+  --success: #16a34a;
+  --warning: #ca8a04;
+  --danger: #dc2626;
   --tabbar: #ffffff;
-  --tab-active: #2563eb;
+  --tab-active: #15803d;
   --tab-inactive: #94a3b8;
-  --radius: 12px;
-  --shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+  --radius: 16px;
+  --shadow: 0 4px 12px rgba(20, 50, 20, 0.08);
 }
 
 * {
@@ -31,7 +31,7 @@ body {
 body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica,
     Arial, sans-serif;
-  background: var(--background);
+  background: url('../Gemini_Generated_Image_4gr95o4gr95o4gr9.png') no-repeat center/cover;
   color: var(--text);
   font-size: 16px;
   line-height: 1.4;
@@ -44,8 +44,35 @@ body {
   min-height: 100dvh;
   max-width: 560px;
   margin: 0 auto;
-  background: var(--background);
+  background: var(--surface);
   position: relative;
+  box-shadow: 0 0 60px rgba(0, 0, 0, 0.25);
+}
+
+#app.auth-page {
+  background: transparent;
+  box-shadow: none;
+  max-width: 100%;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+#app.auth-page .view {
+  flex: 1;
+  min-height: 0;
+  padding-bottom: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+#app.auth-page .auth-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+  min-height: 0;
 }
 
 /* App bar */
@@ -153,6 +180,17 @@ body {
   font-size: 14px;
 }
 
+/* Market banner */
+.market-banner {
+  background: #166534;
+  background-image: linear-gradient(135deg, #15803d 0%, #166534 100%);
+  color: #fff;
+  text-align: center;
+  padding: 14px 16px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+
 /* Product card list */
 .product-card {
   background: var(--surface);
@@ -161,6 +199,16 @@ body {
   overflow: hidden;
   box-shadow: var(--shadow);
   cursor: pointer;
+  border: 1px solid var(--border);
+}
+
+.product-card .basket-hint {
+  background: #f0fdf4;
+  border-bottom: 1px dashed var(--border);
+  padding: 8px 12px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: center;
 }
 
 .product-card img,
@@ -290,21 +338,51 @@ textarea.input {
   resize: vertical;
 }
 
+.pw-wrap {
+  position: relative;
+  margin-bottom: 12px;
+}
+
+.pw-wrap .input {
+  margin-bottom: 0;
+  padding-right: 46px;
+}
+
+.pw-toggle {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: none;
+  padding: 6px;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 /* Auth screens */
 .auth-wrap {
   min-height: 100dvh;
   display: flex;
   align-items: center;
+  justify-content: center;
   padding: 24px;
-  background: var(--background);
 }
 
 .auth-card {
-  background: var(--surface);
-  border-radius: 16px;
-  padding: 24px;
-  box-shadow: var(--shadow);
+  background: rgba(255, 255, 255, 0.55);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border-radius: 20px;
+  padding: 28px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.18);
   width: 100%;
+  border: 1px solid rgba(255, 255, 255, 0.4);
 }
 
 .auth-card h1 {

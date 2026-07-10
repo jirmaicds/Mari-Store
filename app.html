@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#15803d">
+  <title>Mari Store</title>
+  <link rel="stylesheet" href="css/styles.css?v=2">
+</head>
+<body>
+  <div id="app">
+    <header id="appbar" class="appbar">
+      <span id="appbar-title" class="appbar-title">🧺 Mari Store</span>
+      <button id="install-btn" class="install-btn" hidden>
+        <span class="install-icon">⬇</span> Install
+      </button>
+    </header>
+
+    <main id="view" class="view"></main>
+
+    <nav id="tabbar" class="tabbar">
+      <button class="tab" data-route="#/">
+        <span class="tab-icon">🏠</span>
+        <span class="tab-label">Home</span>
+      </button>
+      <button class="tab" data-route="#/products">
+        <span class="tab-icon">🥬</span>
+        <span class="tab-label">Products</span>
+      </button>
+      <button class="tab" data-route="#/profile">
+        <span class="tab-icon">👤</span>
+        <span class="tab-label">Profile</span>
+      </button>
+    </nav>
+
+    <div id="toast" class="toast" hidden></div>
+
+    <div id="install-hint" class="install-hint" hidden>
+      <div class="install-hint-card">
+        <p id="install-hint-text"></p>
+        <button id="install-hint-close" class="btn btn-primary">Got it</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

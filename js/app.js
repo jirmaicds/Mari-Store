@@ -16,6 +16,16 @@
   const installBtn = document.getElementById("install-btn");
   const toastEl = document.getElementById("toast");
   const installHint = document.getElementById("install-hint");
+  const AUTH_PAGE = !appbar;
+
+  function isEmail(s) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s).trim());
+  }
+
+  function authError(e) {
+    const msg = (e && e.message) || "Something went wrong";
+    return msg.replace(/email or phone/gi, "email");
+  }
 
   function esc(s) {
     return String(s == null ? "" : s)
@@ -129,7 +139,7 @@
     return {
       id: au.id,
       email: au.email || "",
-      fullName: (au.user_metadata && au.user_metadata.full_name) || "",
+      fullName: (au.user_metadata && (au.user_metadata.username || au.user_metadata.full_name)) || "",
       createdAt: au.created_at || "",
     };
   }
@@ -153,11 +163,19 @@
   function router() {
     const h = currentHash();
 
-    if (requiresAuth(h) && !state.user) {
+    if (AUTH_PAGE) {
+      if (h === "#/signup") return renderSignup();
+      if (h === "#/forgot") return renderForgot();
+      if (h === "#/login") return renderLogin();
       location.hash = "#/login";
       return;
     }
-    if (isAuthRoute(h) && state.user) {
+
+    if (!state.user) {
+      window.location.href = "index.html";
+      return;
+    }
+    if (isAuthRoute(h)) {
       location.hash = "#/";
       return;
     }
@@ -189,6 +207,7 @@
   }
 
   function updateTabs() {
+    if (!tabbar) return;
     const h = currentHash();
     const tabs = tabbar.querySelectorAll(".tab");
     const map = { "#/": 0, "#/products": 1, "#/profile": 2 };
@@ -199,9 +218,11 @@
     tabs.forEach((t, i) => t.classList.toggle("active", i === active));
   }
 
-  tabbar.querySelectorAll(".tab").forEach((btn) => {
-    btn.addEventListener("click", () => (location.hash = btn.dataset.route));
-  });
+  if (tabbar) {
+    tabbar.querySelectorAll(".tab").forEach((btn) => {
+      btn.addEventListener("click", () => (location.hash = btn.dataset.route));
+    });
+  }
 
   // ---------- Auth screens ----------
   function renderLogin() {
@@ -210,28 +231,64 @@
         <div class="auth-card">
           <h1>Welcome Back</h1>
           <p class="subtitle">Sign in to manage your products</p>
-          <input class="input" id="email" type="email" placeholder="Email" autocomplete="email" />
-          <input class="input" id="password" type="password" placeholder="Password" autocomplete="current-password" />
+          <input class="input" id="login" type="text" placeholder="Username" autocomplete="username" />
+          <div class="pw-wrap">
+            <input class="input" id="password" type="password" placeholder="Password" autocomplete="current-password" />
+            <button type="button" class="pw-toggle" id="pwToggle" aria-label="Show password"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg></button>
+          </div>
           <button class="btn btn-primary" id="submit">Sign In</button>
           <button class="btn-link" id="forgot">Forgot password?</button>
           <button class="btn-link" id="toSignup">Don't have an account? Sign up</button>
         </div>
       </div>`;
-    const email = view.querySelector("#email");
+    const login = view.querySelector("#login");
     const password = view.querySelector("#password");
+    const EYE = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>';
+    const EYE_OFF = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+    const pwToggle = view.querySelector("#pwToggle");
+    pwToggle.addEventListener("click", () => {
+      const show = password.type === "password";
+      password.type = show ? "text" : "password";
+      pwToggle.innerHTML = show ? EYE_OFF : EYE;
+    });
     const submit = view.querySelector("#submit");
     submit.addEventListener("click", async () => {
+      const loginVal = login.value.trim();
+      if (!loginVal) {
+        toast("Please enter your username.");
+        return;
+      }
+      if (!password.value) {
+        toast("Please enter your password.");
+        return;
+      }
       submit.disabled = true;
       submit.textContent = "Signing in...";
       try {
+        let emailVal = loginVal;
+        if (!isEmail(loginVal)) {
+          const { data: lookedUp, error: lookupErr } = await supabase.rpc(
+            "get_email_by_username",
+            { p_username: loginVal }
+          );
+          if (lookupErr) throw lookupErr;
+          if (!lookedUp) {
+            toast("Username not found.");
+            submit.disabled = false;
+            submit.textContent = "Sign In";
+            return;
+          }
+          emailVal = lookedUp;
+        }
         const { error } = await supabase.auth.signInWithPassword({
-          email: email.value.trim(),
+          email: emailVal,
           password: password.value,
         });
         if (error) throw error;
-        location.hash = "#/";
+        if (AUTH_PAGE) window.location.href = "app.html";
+        else location.hash = "#/";
       } catch (e) {
-        toast(e.message || "Login failed");
+        toast(authError(e));
         submit.disabled = false;
         submit.textContent = "Sign In";
       }
@@ -246,7 +303,7 @@
         <div class="auth-card">
           <h1>Create Account</h1>
           <p class="subtitle">Start managing your products</p>
-          <input class="input" id="fullName" type="text" placeholder="Full Name" />
+          <input class="input" id="fullName" type="text" placeholder="Username" />
           <input class="input" id="email" type="email" placeholder="Email" autocomplete="email" />
           <input class="input" id="password" type="password" placeholder="Password" autocomplete="new-password" />
           <button class="btn btn-primary" id="submit">Sign Up</button>
@@ -258,19 +315,32 @@
     const password = view.querySelector("#password");
     const submit = view.querySelector("#submit");
     submit.addEventListener("click", async () => {
+      if (!fullName.value.trim()) {
+        toast("Please enter your username.");
+        return;
+      }
+      const emailVal = email.value.trim();
+      if (!isEmail(emailVal)) {
+        toast("Please enter a valid email address.");
+        return;
+      }
+      if (!password.value) {
+        toast("Please enter a password.");
+        return;
+      }
       submit.disabled = true;
       submit.textContent = "Creating...";
       try {
         const { error } = await supabase.auth.signUp({
-          email: email.value.trim(),
+          email: emailVal,
           password: password.value,
-          options: { data: { full_name: fullName.value.trim() } },
+          options: { data: { username: fullName.value.trim() } },
         });
         if (error) throw error;
         toast("Check your email to confirm your account.");
         location.hash = "#/login";
       } catch (e) {
-        toast(e.message || "Signup failed");
+        toast(authError(e));
         submit.disabled = false;
         submit.textContent = "Sign Up";
       }
@@ -292,17 +362,22 @@
     const email = view.querySelector("#email");
     const submit = view.querySelector("#submit");
     submit.addEventListener("click", async () => {
+      const emailVal = email.value.trim();
+      if (!isEmail(emailVal)) {
+        toast("Please enter a complete email address.");
+        return;
+      }
       submit.disabled = true;
       submit.textContent = "Sending...";
       try {
-        const { error } = await supabase.auth.resetPasswordForEmail(email.value.trim(), {
+        const { error } = await supabase.auth.resetPasswordForEmail(emailVal, {
           redirectTo: location.origin + location.pathname,
         });
         if (error) throw error;
         toast("Password reset instructions sent.");
         location.hash = "#/login";
       } catch (e) {
-        toast(e.message || "Unable to send reset email");
+        toast(authError(e));
         submit.disabled = false;
         submit.textContent = "Send Reset Link";
       }
@@ -617,7 +692,7 @@
     view.querySelector("#logout").addEventListener("click", async () => {
       if (!confirm("Are you sure you want to sign out?")) return;
       await supabase.auth.signOut();
-      location.hash = "#/login";
+      window.location.href = "index.html";
     });
     view.querySelector("#install2").addEventListener("click", triggerInstall);
   }
@@ -656,16 +731,17 @@
     }
   }
 
-  installBtn.addEventListener("click", triggerInstall);
+  if (installBtn) installBtn.addEventListener("click", triggerInstall);
 
   function showInstallHint(text) {
     document.getElementById("install-hint-text").textContent = text;
     installHint.hidden = false;
   }
-  document.getElementById("install-hint-close").addEventListener("click", () => (installHint.hidden = true));
+  const installHintClose = document.getElementById("install-hint-close");
+  if (installHintClose) installHintClose.addEventListener("click", () => (installHint.hidden = true));
 
   // Reveal manual install entry on iOS even without beforeinstallprompt.
-  if (isIOS && !isStandalone && !deferredPrompt) {
+  if (installBtn && isIOS && !isStandalone && !deferredPrompt) {
     installBtn.hidden = false;
     installBtn.querySelector(".install-icon").textContent = "＋";
     installBtn.lastChild.textContent = " Add to Home";
@@ -681,14 +757,33 @@
   // ---------- Bootstrap ----------
   supabase.auth.getSession().then(({ data: { session } }) => {
     state.user = session ? mapUser(session.user) : null;
-    if (!state.user && requiresAuth(currentHash())) location.hash = "#/login";
-    else if (state.user && isAuthRoute(currentHash())) location.hash = "#/";
-    else router();
+    if (AUTH_PAGE) {
+      if (state.user) {
+        window.location.href = "app.html";
+        return;
+      }
+      if (!isAuthRoute(currentHash())) location.hash = "#/login";
+      else router();
+    } else {
+      if (!state.user) {
+        window.location.href = "index.html";
+        return;
+      }
+      if (isAuthRoute(currentHash())) location.hash = "#/";
+      else router();
+    }
   });
 
   supabase.auth.onAuthStateChange((_event, session) => {
     state.user = session ? mapUser(session.user) : null;
-    router();
+    if (AUTH_PAGE) {
+      if (state.user) window.location.href = "app.html";
+      else if (!isAuthRoute(currentHash())) location.hash = "#/login";
+      else router();
+    } else {
+      if (!state.user) window.location.href = "index.html";
+      else router();
+    }
   });
 
   window.addEventListener("hashchange", router);

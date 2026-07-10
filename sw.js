@@ -1,7 +1,8 @@
-const CACHE = "mari-store-v1";
+const CACHE = "mari-store-v11";
 const ASSETS = [
   "./",
   "./index.html",
+  "./app.html",
   "./manifest.json",
   "./css/styles.css",
   "./js/config.js",

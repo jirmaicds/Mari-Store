@@ -1,0 +1,13 @@
+Mari Store App 
+
+need Authentication to protect accounts 
+need Notification Alert user that the product has no price yet
+need Display of product with quantity and price also display of price in the market make a comparison 
+need Profile for log out, change password, email
+
+! The quantity is just for pricing example for this price this is quantity ok the quantity is not reffering to stocks 
+
+supabase pass:
+SARISARIstoreniMOTHER2026
+
+
