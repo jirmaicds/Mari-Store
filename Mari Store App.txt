@@ -7,7 +7,4 @@ need Profile for log out, change password, email
 
 ! The quantity is just for pricing example for this price this is quantity ok the quantity is not reffering to stocks 
 
-supabase pass:
-SARISARIstoreniMOTHER2026
-
 

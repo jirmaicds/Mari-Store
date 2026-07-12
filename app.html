@@ -10,28 +10,34 @@
 <body>
   <div id="app">
     <header id="appbar" class="appbar">
-      <span id="appbar-title" class="appbar-title">🧺 Mari Store</span>
-      <button id="install-btn" class="install-btn" hidden>
-        <span class="install-icon">⬇</span> Install
-      </button>
+      <span id="appbar-title" class="appbar-title">
+        <svg class="appbar-logo" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path d="M3 6h18l-1.6 9.2a2 2 0 0 1-2 1.8H6.6a2 2 0 0 1-2-1.8L3 6Z"
+                fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+          <path d="M8.5 6 12 3l3.5 3" fill="none" stroke="currentColor"
+                stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        Mari Store
+      </span>
+      <div class="appbar-actions">
+        <button id="alert-btn" class="alert-btn" aria-label="Price alerts" hidden>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+          <span id="alertBadge" class="alert-badge" hidden></span>
+        </button>
+        <button id="pfp-btn" class="pfp-btn" aria-label="Profile">
+          <span id="pfp-initial">M</span>
+        </button>
+        <button id="install-btn" class="install-btn" hidden>
+          <span class="install-icon">⬇</span> Install
+        </button>
+      </div>
     </header>
 
     <main id="view" class="view"></main>
 
-    <nav id="tabbar" class="tabbar">
-      <button class="tab" data-route="#/">
-        <span class="tab-icon">🏠</span>
-        <span class="tab-label">Home</span>
-      </button>
-      <button class="tab" data-route="#/products">
-        <span class="tab-icon">🥬</span>
-        <span class="tab-label">Products</span>
-      </button>
-      <button class="tab" data-route="#/profile">
-        <span class="tab-icon">👤</span>
-        <span class="tab-label">Profile</span>
-      </button>
-    </nav>
+    <button class="add-fab-float" id="add-fab-float" aria-label="Add product">
+      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    </button>
 
     <div id="toast" class="toast" hidden></div>
 

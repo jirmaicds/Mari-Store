@@ -12,7 +12,6 @@
   const view = document.getElementById("view");
   const appbar = document.getElementById("appbar");
   const appbarTitle = document.getElementById("appbar-title");
-  const tabbar = document.getElementById("tabbar");
   const installBtn = document.getElementById("install-btn");
   const toastEl = document.getElementById("toast");
   const installHint = document.getElementById("install-hint");
@@ -48,15 +47,14 @@
   }
 
   // ---------- App state ----------
-  const state = { user: null };
+  const state = { user: { id: "preview", email: "preview@example.com", fullName: "Preview", createdAt: new Date().toISOString() } };
 
-  // ---------- Data layer ----------
-  async function getProducts(userId) {
+  // ---------- Catalog (shared global list) ----------
+  async function getCatalog() {
     const { data, error } = await supabase
-      .from("products")
+      .from("catalog_items")
       .select("*")
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: true });
     if (error) {
       console.error(error);
       return [];
@@ -64,74 +62,31 @@
     return (data || []).map((r) => ({
       id: r.id,
       name: r.name,
-      description: r.description,
-      imageUri: r.image_uri,
-      userId: r.user_id,
-      marketPrice: r.market_price,
+      customName: r.custom_name || "",
+      image: r.image_uri || "",
+      price: Number(r.price) || 0,
+      marketPrice: Number(r.market_price) || 0,
       createdAt: r.created_at,
-      updatedAt: r.updated_at,
-      pricingTiers: [],
     }));
   }
 
-  async function addProduct(p) {
-    const { data, error } = await supabase
-      .from("products")
-      .insert({
-        name: p.name,
-        description: p.description,
-        image_uri: p.imageUri,
-        user_id: p.userId,
-        market_price: p.marketPrice,
-      })
-      .select()
-      .single();
+  async function upsertCatalogItem(item) {
+    const row = {
+      name: item.name,
+      custom_name: item.customName || null,
+      image_uri: item.image || null,
+      price: item.price,
+      market_price: item.marketPrice,
+      updated_by: state.user.id,
+    };
+    if (item.id) row.id = item.id;
+    const { error } = await supabase.from("catalog_items").upsert(row);
     if (error) throw error;
-    return data;
+    return row;
   }
 
-  async function updateProduct(id, u) {
-    const payload = {};
-    if (u.name !== undefined) payload.name = u.name;
-    if (u.description !== undefined) payload.description = u.description;
-    if (u.imageUri !== undefined) payload.image_uri = u.imageUri;
-    if (u.marketPrice !== undefined) payload.market_price = u.marketPrice;
-    const { error } = await supabase.from("products").update(payload).eq("id", id);
-    if (error) throw error;
-  }
-
-  async function deleteProduct(id) {
-    const { error } = await supabase.from("products").delete().eq("id", id);
-    if (error) throw error;
-  }
-
-  async function getTiers(productId) {
-    const { data, error } = await supabase
-      .from("pricing_tiers")
-      .select("*")
-      .eq("product_id", productId)
-      .order("min_qty", { ascending: true });
-    if (error) return [];
-    return (data || []).map((r) => ({
-      id: r.id,
-      productId: r.product_id,
-      minQty: r.min_qty,
-      price: r.price,
-    }));
-  }
-
-  async function upsertTier(t) {
-    const { error } = await supabase.from("pricing_tiers").upsert({
-      id: t.id,
-      product_id: t.productId,
-      min_qty: t.minQty,
-      price: t.price,
-    });
-    if (error) throw error;
-  }
-
-  async function deleteTier(id) {
-    const { error } = await supabase.from("pricing_tiers").delete().eq("id", id);
+  async function deleteCatalogItem(id) {
+    const { error } = await supabase.from("catalog_items").delete().eq("id", id);
     if (error) throw error;
   }
 
@@ -144,9 +99,12 @@
     };
   }
 
+  // Market prices are entered manually by users and stored in the shared
+  // catalog_items table — no automatic / PDF price fetching.
+
   // ---------- Routing ----------
   const AUTH_ROUTES = ["#/login", "#/signup", "#/forgot"];
-  const APP_ROUTES = ["#/", "#/products", "#/profile", "#/product/"];
+  const APP_ROUTES = ["#/"];
 
   function currentHash() {
     return location.hash || "#/";
@@ -171,10 +129,6 @@
       return;
     }
 
-    if (!state.user) {
-      window.location.href = "index.html";
-      return;
-    }
     if (isAuthRoute(h)) {
       location.hash = "#/";
       return;
@@ -182,17 +136,9 @@
 
     const showAppChrome = !isAuthRoute(h);
     appbar.hidden = !showAppChrome;
-    tabbar.hidden = !showAppChrome;
 
-    if (h.startsWith("#/product/")) {
-      const id = decodeURIComponent(h.replace("#/product/", ""));
-      renderProductDetail(id);
-    } else if (h === "#/" || h === "") {
+    if (h === "#/" || h === "") {
       renderHome();
-    } else if (h === "#/products") {
-      renderProducts();
-    } else if (h === "#/profile") {
-      renderProfile();
     } else if (h === "#/login") {
       renderLogin();
     } else if (h === "#/signup") {
@@ -202,26 +148,29 @@
     } else {
       renderHome();
     }
-    updateTabs();
     window.scrollTo(0, 0);
   }
 
-  function updateTabs() {
-    if (!tabbar) return;
-    const h = currentHash();
-    const tabs = tabbar.querySelectorAll(".tab");
-    const map = { "#/": 0, "#/products": 1, "#/profile": 2 };
-    let active = map["#/"];
-    if (h === "#/products") active = 1;
-    else if (h === "#/profile") active = 2;
-    else if (h.startsWith("#/product/")) active = 0;
-    tabs.forEach((t, i) => t.classList.toggle("active", i === active));
+  const addFabFloat = document.getElementById("add-fab-float");
+  if (addFabFloat) addFabFloat.addEventListener("click", () => openAddProductModal());
+
+  const alertBtn = document.getElementById("alert-btn");
+  if (alertBtn) alertBtn.addEventListener("click", openAlertModal);
+
+  const pfpBtn = document.getElementById("pfp-btn");
+  if (pfpBtn) pfpBtn.addEventListener("click", openProfileModal);
+
+  if (appbarTitle) {
+    appbarTitle.style.cursor = "pointer";
+    appbarTitle.addEventListener("click", () => (location.hash = "#/"));
   }
 
-  if (tabbar) {
-    tabbar.querySelectorAll(".tab").forEach((btn) => {
-      btn.addEventListener("click", () => (location.hash = btn.dataset.route));
-    });
+  function updatePfp() {
+    const initial = document.getElementById("pfp-initial");
+    if (!initial) return;
+    const u = state.user;
+    const src = (u && (u.fullName || u.email)) || "M";
+    initial.textContent = String(src).trim().charAt(0).toUpperCase() || "M";
   }
 
   // ---------- Auth screens ----------
@@ -385,71 +334,263 @@
     view.querySelector("#toLogin").addEventListener("click", () => (location.hash = "#/login"));
   }
 
-  // ---------- Home / product list ----------
+  // ---------- Shared catalog (Supabase) ----------
+  const CATALOG = [
+    "Potato", "Kalamansi", "Kalabasa", "Sili", "Sili Green", "Lemon",
+    "Kangkong", "Okra", "Talong", "Bawang", "Sibuyas", "Kamatis",
+    "Pipino", "Brocoli", "Cabbage", "Carrots", "Bellpepper",
+  ];
+
+  let catalog = [];
+
+  function catalogItems() {
+    const m = {};
+    catalog.forEach((it) => {
+      m[it.name] = {
+        id: it.id,
+        customName: it.customName,
+        image: it.image,
+        price: it.price,
+        marketPrice: it.marketPrice,
+      };
+    });
+    return m;
+  }
+
+  async function refreshCatalog() {
+    catalog = await getCatalog();
+    const have = new Set(catalog.map((c) => c.name));
+    let changed = false;
+    for (const name of CATALOG) {
+      if (!have.has(name)) {
+        try {
+          await upsertCatalogItem({ name, price: 0, marketPrice: 0 });
+          changed = true;
+        } catch (e) {
+          console.error("seed failed", name, e);
+        }
+      }
+    }
+    if (changed) catalog = await getCatalog();
+  }
+
   async function renderHome() {
     appbarTitle.textContent = "Mari Store";
-    view.innerHTML = `<p class="section-title">Products</p><div id="list"><p class="subtle" style="padding:16px">Loading…</p></div>`;
-    const list = view.querySelector("#list");
-    const products = await getProducts(state.user.id);
-    if (!products.length) {
-      list.innerHTML = `
-        <div class="empty">
-          <h2>No products yet</h2>
-          <p>Add your first product to start tracking prices.</p>
-          <button class="btn btn-primary" id="cta" style="max-width:220px;margin:0 auto;">Add Product</button>
-        </div>`;
-      list.querySelector("#cta").addEventListener("click", () => (location.hash = "#/products"));
-      return;
+    view.innerHTML = `
+      <a class="da-banner" id="daBanner" href="https://www.da.gov.ph/price-monitoring/" target="_blank" rel="noopener">
+        <span class="da-text">Market Price</span>
+        <svg class="da-arrow" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+      </a>
+      <div class="search-wrap">
+        <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input class="input search-input" id="search" type="search" placeholder="Search products" />
+      </div>
+      <div class="product-grid" id="grid"></div>
+      <button class="scroll-top-btn" id="scrollTop" aria-label="Scroll to top" hidden>
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="6"/><polyline points="6 12 12 6 18 12"/></svg>
+      </button>
+      <div class="modal-overlay" id="modal" hidden></div>`;
+
+    const grid = view.querySelector("#grid");
+    const modal = view.querySelector("#modal");
+    await refreshCatalog();
+    let items = catalogItems();
+
+    const alertBtn = document.getElementById("alert-btn");
+    if (alertBtn) alertBtn.hidden = false;
+    updateAlertBadge();
+
+    function renderGrid(filter) {
+      const q = (filter || "").trim().toLowerCase();
+      const allNames = allProductNames(items);
+      const names = allNames.filter((n) => n.toLowerCase().includes(q));
+      if (!names.length) {
+        grid.innerHTML = `<p class="subtle" style="padding:16px;width:100%">No products match "${esc(filter)}".</p>`;
+        return;
+      }
+      grid.innerHTML = names
+        .map((name) => {
+          const st = items[name] || {};
+          const price = st.price != null ? st.price : 0;
+          const mkt = st.marketPrice != null ? st.marketPrice : 0;
+          const media = st.image
+            ? `<img src="${esc(st.image)}" alt="${esc(name)}" />`
+            : `<div class="ph">${esc(name)}</div>`;
+          const displayName = st.customName || name;
+          return `
+          <div class="product-card" data-name="${esc(name)}">
+            <div class="card-media">${media}</div>
+            <div class="card-body">
+              <div class="card-name">${esc(displayName)}</div>
+              <div class="card-prices">
+                <div class="price-block">
+                  <span class="plabel">Price</span>
+                  <span class="pval">₱${fmt(price)}</span>
+                </div>
+                <div class="price-block">
+                  <span class="plabel">Market</span>
+                  <span class="pval">₱${fmt(mkt)}</span>
+                </div>
+              </div>
+            </div>
+          </div>`;
+        })
+        .join("");
+      grid.querySelectorAll(".product-card").forEach((card) =>
+        card.addEventListener("click", () => openModal(card.dataset.name))
+      );
     }
-    list.innerHTML = products.map(productCardHTML).join("");
-    list.querySelectorAll(".product-card").forEach((card, i) => {
-      card.addEventListener("click", () => (location.hash = "#/product/" + encodeURIComponent(products[i].id)));
-      card.addEventListener("contextmenu", (e) => {
-        e.preventDefault();
-        location.hash = "#/product/" + encodeURIComponent(products[i].id);
+
+    function openModal(name) {
+      const st = items[name] || {};
+      const displayName = st.customName || name;
+      const price = st.price != null ? st.price : 0;
+      const mkt = st.marketPrice != null ? st.marketPrice : 0;
+      modal.innerHTML = `
+        <div class="modal-card">
+          <h2 class="modal-title">Configure Item</h2>
+          <div class="image-btn" id="pickImage">${st.image ? "Change Picture" : "Upload Picture"}</div>
+          <img class="preview" id="preview" ${st.image ? `src="${esc(st.image)}"` : "hidden"} />
+          <input class="input" id="name" value="${esc(displayName)}" placeholder="Item name" />
+          <div class="modal-row">
+            <div class="field">
+              <label>Your Price</label>
+              <input class="input" id="price" type="number" step="0.01" min="0" value="${esc(price)}" inputmode="decimal" />
+            </div>
+            <div class="field">
+              <label>Market Price</label>
+              <input class="input" id="market" type="number" step="0.01" min="0" value="${esc(mkt)}" inputmode="decimal" />
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button class="btn btn-danger" id="remove">Remove</button>
+            <button class="btn btn-primary" id="save">Save</button>
+          </div>
+        </div>`;
+      modal.hidden = false;
+
+      let imageUri = st.image || undefined;
+      const pickImage = modal.querySelector("#pickImage");
+      const preview = modal.querySelector("#preview");
+      pickImage.addEventListener("click", () => {
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = "image/*";
+        input.addEventListener("change", () => {
+          const file = input.files && input.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            imageUri = reader.result;
+            preview.src = imageUri;
+            preview.hidden = false;
+            pickImage.textContent = "Change Picture";
+          };
+          reader.readAsDataURL(file);
+        });
+        input.click();
       });
-    });
+
+      function close() {
+        modal.hidden = true;
+        modal.innerHTML = "";
+      }
+
+      modal.querySelector("#remove").addEventListener("click", async () => {
+        if (items[name] && items[name].id) {
+          try {
+            await deleteCatalogItem(items[name].id);
+            await refreshCatalog();
+            items = catalogItems();
+            close();
+            updateAlertBadge();
+            renderGrid(view.querySelector("#search").value);
+          } catch (e) {
+            toast(e.message || "Could not remove item");
+          }
+        } else {
+          close();
+        }
+      });
+      modal.addEventListener("click", (e) => {
+        if (e.target === modal) close();
+      });
+      modal.querySelector("#save").addEventListener("click", async () => {
+        const customName = modal.querySelector("#name").value.trim() || name;
+        const priceVal = parseFloat(modal.querySelector("#price").value);
+        const marketVal = parseFloat(modal.querySelector("#market").value);
+        try {
+          await upsertCatalogItem({
+            id: items[name] && items[name].id,
+            name,
+            customName,
+            image: imageUri,
+            price: isNaN(priceVal) ? 0 : priceVal,
+            marketPrice: isNaN(marketVal) ? 0 : marketVal,
+          });
+          await refreshCatalog();
+          items = catalogItems();
+        } catch (e) {
+          toast(e.message || "Could not save item");
+        }
+        close();
+        updateAlertBadge();
+        renderGrid(view.querySelector("#search").value);
+      });
+    }
+
+    function openAddModal() {
+      openAddProductModal();
+    }
+
+    const scrollTop = view.querySelector("#scrollTop");
+    scrollTop.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
+    const onScroll = () => {
+      scrollTop.hidden = window.scrollY < 200;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+
+    renderGrid("");
+    view.querySelector("#search").addEventListener("input", (e) => renderGrid(e.target.value));
   }
 
-  function productCardHTML(p) {
-    const best = (p.pricingTiers || []).slice().sort((a, b) => a.minQty - b.minQty)[0];
-    const media = p.imageUri
-      ? `<img src="${esc(p.imageUri)}" alt="${esc(p.name)}" />`
-      : `<div class="ph">No Image</div>`;
-    const price = best
-      ? `<div class="tier">Your price (min): $${fmt(best.price)}</div>`
-      : `<div class="noprice">No pricing set</div>`;
-    return `
-      <div class="product-card">
-        ${media}
-        <div class="content">
-          <div class="name">${esc(p.name)}</div>
-          <div class="market">Market: $${fmt(p.marketPrice)}</div>
-          ${price}
+  function openAddProductModal(onSaved) {
+    const app = document.getElementById("app");
+    let overlay = document.getElementById("addProductModal");
+    if (!overlay) {
+      overlay = document.createElement("div");
+      overlay.id = "addProductModal";
+      overlay.className = "modal-overlay";
+      overlay.hidden = true;
+      app.appendChild(overlay);
+    }
+    overlay.innerHTML = `
+      <div class="modal-card">
+        <h2 class="modal-title">Add Item</h2>
+        <div class="image-btn" id="pickImage">Upload Picture</div>
+        <img class="preview" id="preview" hidden />
+        <input class="input" id="name" placeholder="Item name" />
+        <div class="modal-row">
+          <div class="field">
+            <label>Your Price</label>
+            <input class="input" id="price" type="number" step="0.01" min="0" placeholder="0.00" inputmode="decimal" />
+          </div>
+          <div class="field">
+            <label>Market Price</label>
+            <input class="input" id="market" type="number" step="0.01" min="0" placeholder="0.00" inputmode="decimal" />
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-secondary" id="cancel">Cancel</button>
+          <button class="btn btn-primary" id="save">Save</button>
         </div>
       </div>`;
-  }
-
-  // ---------- Product management ----------
-  async function renderProducts() {
-    appbarTitle.textContent = "Products";
-    view.innerHTML = `
-      <p class="section-title" id="formTitle">Add Product</p>
-      <div class="card">
-        <input class="input" id="name" placeholder="Product name" />
-        <textarea class="input" id="description" placeholder="Description"></textarea>
-        <input class="input" id="marketPrice" type="number" step="0.01" min="0" placeholder="Market price" inputmode="decimal" />
-        <div class="image-btn" id="pickImage">${imageUri ? "Change Image" : "Pick Image"}</div>
-        <img class="preview" id="preview" ${imageUri ? `src="${esc(imageUri)}"` : "hidden"} />
-        <button class="btn btn-primary" id="save">Save Product</button>
-        <div id="tierArea"></div>
-      </div>
-      <p class="section-title" style="margin-top:32px">Your Products</p>
-      <div id="manageList"></div>`;
+    overlay.hidden = false;
 
     let imageUri = undefined;
-    const pickImage = view.querySelector("#pickImage");
-    const preview = view.querySelector("#preview");
+    const pickImage = overlay.querySelector("#pickImage");
+    const preview = overlay.querySelector("#preview");
     pickImage.addEventListener("click", () => {
       const input = document.createElement("input");
       input.type = "file";
@@ -462,239 +603,292 @@
           imageUri = reader.result;
           preview.src = imageUri;
           preview.hidden = false;
-          pickImage.textContent = "Change Image";
+          pickImage.textContent = "Change Picture";
         };
         reader.readAsDataURL(file);
       });
       input.click();
     });
 
-    let editingId = null;
+    function close() {
+      overlay.hidden = true;
+      overlay.innerHTML = "";
+    }
 
-    const saveBtn = view.querySelector("#save");
-    saveBtn.addEventListener("click", async () => {
-      const name = view.querySelector("#name").value.trim();
-      const description = view.querySelector("#description").value.trim();
-      const marketPrice = parseFloat(view.querySelector("#marketPrice").value);
-      if (!name || isNaN(marketPrice) || marketPrice <= 0) {
-        toast("Name and a valid market price are required.");
+    overlay.querySelector("#cancel").addEventListener("click", close);
+    overlay.addEventListener("click", (e) => {
+      if (e.target === overlay) close();
+    });
+    overlay.querySelector("#save").addEventListener("click", async () => {
+      const name = overlay.querySelector("#name").value.trim();
+      if (!name) {
+        toast("Item name is required.");
         return;
       }
-      saveBtn.disabled = true;
+      const priceVal = parseFloat(overlay.querySelector("#price").value);
+      const marketVal = parseFloat(overlay.querySelector("#market").value);
       try {
-        if (editingId) {
-          await updateProduct(editingId, { name, description, marketPrice, imageUri });
-          toast("Product updated.");
-        } else {
-          const created = await addProduct({ name, description, userId: state.user.id, marketPrice, imageUri });
-          editingId = created.id;
-          view.querySelector("#formTitle").textContent = "Edit Product";
-          saveBtn.textContent = "Update Product";
-          await loadTiers(editingId);
-        }
-        await refreshManageList();
+        await upsertCatalogItem({
+          name,
+          customName: name,
+          image: imageUri,
+          price: isNaN(priceVal) ? 0 : priceVal,
+          marketPrice: isNaN(marketVal) ? 0 : marketVal,
+        });
+        await refreshCatalog();
       } catch (e) {
-        toast(e.message || "Could not save product");
-      } finally {
-        saveBtn.disabled = false;
+        toast(e.message || "Could not add item");
       }
+      close();
+      updateAlertBadge();
+      if (typeof onSaved === "function") onSaved();
+      else if (currentHash() === "#/" || currentHash() === "") renderHome();
     });
-
-    async function loadTiers(productId) {
-      const area = view.querySelector("#tierArea");
-      const tiers = await getTiers(productId);
-      area.innerHTML = pricingTierHTML(tiers, productId);
-      wireTiers(area, productId, () => loadTiers(productId));
-    }
-
-    async function refreshManageList() {
-      const products = await getProducts(state.user.id);
-      const ml = view.querySelector("#manageList");
-      ml.innerHTML = products
-        .map(
-          (p) => `
-        <div class="manage-item" data-id="${esc(p.id)}">
-          <div>
-            <div class="mi-name">${esc(p.name)}</div>
-            <div class="mi-price">$${fmt(p.marketPrice)}</div>
-          </div>
-          <button class="action edit" data-id="${esc(p.id)}">Edit</button>
-          <button class="action del" data-id="${esc(p.id)}">Delete</button>
-        </div>`
-        )
-        .join("");
-      ml.querySelectorAll(".edit").forEach((b) =>
-        b.addEventListener("click", async () => {
-          const p = (await getProducts(state.user.id)).find((x) => x.id === b.dataset.id);
-          if (!p) return;
-          view.querySelector("#name").value = p.name;
-          view.querySelector("#description").value = p.description || "";
-          view.querySelector("#marketPrice").value = p.marketPrice;
-          imageUri = p.imageUri;
-          if (imageUri) {
-            preview.src = imageUri;
-            preview.hidden = false;
-            pickImage.textContent = "Change Image";
-          }
-          editingId = p.id;
-          view.querySelector("#formTitle").textContent = "Edit Product";
-          saveBtn.textContent = "Update Product";
-          await loadTiers(p.id);
-        })
-      );
-      ml.querySelectorAll(".del").forEach((b) =>
-        b.addEventListener("click", async () => {
-          if (!confirm("Remove this product?")) return;
-          await deleteProduct(b.dataset.id);
-          if (editingId === b.dataset.id) {
-            editingId = null;
-            view.querySelector("#formTitle").textContent = "Add Product";
-            saveBtn.textContent = "Save Product";
-            view.querySelector("#tierArea").innerHTML = "";
-            imageUri = undefined;
-            preview.hidden = true;
-            pickImage.textContent = "Pick Image";
-            view.querySelector("#name").value = "";
-            view.querySelector("#description").value = "";
-            view.querySelector("#marketPrice").value = "";
-          }
-          await refreshManageList();
-        })
-      );
-    }
-
-    await refreshManageList();
   }
 
-  function pricingTierHTML(tiers, productId) {
-    const rows = tiers
-      .map(
-        (t) => `
-      <div class="tier-row">
-        <div>Qty ≥ <b>${esc(t.minQty)}</b> → <span class="price">$${fmt(t.price)}</span></div>
-        <button class="del" data-id="${esc(t.id)}">Delete</button>
-      </div>`
-      )
-      .join("");
-    return `
-      <div class="card" style="margin:12px 16px;">
-        <p class="section-title" style="margin:0 0 12px">Pricing Tiers (Qty → Price)</p>
-        <div class="tier-input-row">
-          <div class="field">
-            <label>QTY</label>
-            <input class="input" id="tierQty" type="number" min="1" placeholder="Min qty" inputmode="numeric" />
-          </div>
-          <div class="field">
-            <label>Price</label>
-            <input class="input" id="tierPrice" type="number" step="0.01" min="0" placeholder="0.00" inputmode="decimal" />
-          </div>
-          <button class="tier-add" id="tierAdd">Add</button>
+  function allProductNames(items) {
+    const customNames = Object.keys(items).filter((n) => !CATALOG.includes(n));
+    return customNames.reverse().concat(CATALOG);
+  }
+
+  function missingPriceNames(items) {
+    return allProductNames(items).filter((name) => {
+      const st = items[name] || {};
+      const price = st.price != null ? st.price : 0;
+      return !price || isNaN(price);
+    });
+  }
+
+  function updateAlertBadge() {
+    const badge = document.getElementById("alertBadge");
+    const btn = document.getElementById("alert-btn");
+    if (!badge || !btn) return;
+    const count = missingPriceNames(catalogItems()).length;
+    if (count > 0) {
+      badge.textContent = count > 9 ? "9+" : String(count);
+      badge.hidden = false;
+    } else {
+      badge.hidden = true;
+    }
+  }
+
+  function openAlertModal() {
+    const app = document.getElementById("app");
+    let overlay = document.getElementById("alertModal");
+    if (!overlay) {
+      overlay = document.createElement("div");
+      overlay.id = "alertModal";
+      overlay.className = "modal-overlay";
+      overlay.hidden = true;
+      app.appendChild(overlay);
+    }
+    const items = catalogItems();
+    const missing = missingPriceNames(items);
+    const list = missing.length
+      ? missing
+          .map((name) => {
+            const st = items[name] || {};
+            const displayName = st.customName || name;
+            return `<div class="alert-item" data-name="${esc(name)}">${esc(displayName)}</div>`;
+          })
+          .join("")
+      : `<p class="subtle" style="padding:8px 0">All products have prices set.</p>`;
+    overlay.innerHTML = `
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2 class="modal-title">Products Without Price</h2>
+          <button class="modal-close" id="close" aria-label="Close">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+          </button>
         </div>
-        <div style="margin-top:12px">
-          ${tiers.length ? rows : '<p class="subtle" style="font-style:italic">No pricing tiers set.</p>'}
+        <div class="alert-list">${list}</div>
+      </div>`;
+    overlay.hidden = false;
+
+    function close() {
+      overlay.hidden = true;
+      overlay.innerHTML = "";
+    }
+
+    overlay.querySelector("#close").addEventListener("click", close);
+    overlay.addEventListener("click", (e) => {
+      if (e.target === overlay) close();
+    });
+    overlay.querySelectorAll(".alert-item").forEach((el) => {
+      el.addEventListener("click", () => {
+        const name = el.dataset.name;
+        close();
+        openProductConfigModal(name, () => {
+          if (currentHash() === "#/" || currentHash() === "") renderHome();
+        });
+      });
+    });
+  }
+
+  function openProductConfigModal(name, onSaved) {
+    const app = document.getElementById("app");
+    let overlay = document.getElementById("configModal");
+    if (!overlay) {
+      overlay = document.createElement("div");
+      overlay.id = "configModal";
+      overlay.className = "modal-overlay";
+      overlay.hidden = true;
+      app.appendChild(overlay);
+    }
+    const items = catalogItems();
+    const st = items[name] || {};
+    const displayName = st.customName || name;
+    const price = st.price != null ? st.price : 0;
+    const mkt = st.marketPrice != null ? st.marketPrice : 0;
+    overlay.innerHTML = `
+      <div class="modal-card">
+        <h2 class="modal-title">Configure Item</h2>
+        <div class="image-btn" id="pickImage">${st.image ? "Change Picture" : "Upload Picture"}</div>
+        <img class="preview" id="preview" ${st.image ? `src="${esc(st.image)}"` : "hidden"} />
+        <input class="input" id="name" value="${esc(displayName)}" placeholder="Item name" />
+        <div class="modal-row">
+          <div class="field">
+            <label>Your Price</label>
+            <input class="input" id="price" type="number" step="0.01" min="0" value="${esc(price)}" inputmode="decimal" />
+          </div>
+          <div class="field">
+            <label>Market Price</label>
+            <input class="input" id="market" type="number" step="0.01" min="0" value="${esc(mkt)}" inputmode="decimal" />
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-secondary" id="cancel">Cancel</button>
+          <button class="btn btn-primary" id="save">Save</button>
         </div>
       </div>`;
-  }
+    overlay.hidden = false;
 
-  function wireTiers(area, productId, reload) {
-    area.querySelector("#tierAdd").addEventListener("click", async () => {
-      const qty = parseInt(area.querySelector("#tierQty").value, 10);
-      const price = parseFloat(area.querySelector("#tierPrice").value);
-      if (!qty || qty <= 0) return toast("Enter a valid quantity.");
-      if (isNaN(price) || price <= 0) return toast("Enter a valid price.");
-      try {
-        await upsertTier({ productId, minQty: qty, price });
-        await reload();
-      } catch (e) {
-        toast(e.message || "Could not save tier");
-      }
+    let imageUri = st.image || undefined;
+    const pickImage = overlay.querySelector("#pickImage");
+    const preview = overlay.querySelector("#preview");
+    pickImage.addEventListener("click", () => {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = "image/*";
+      input.addEventListener("change", () => {
+        const file = input.files && input.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          imageUri = reader.result;
+          preview.src = imageUri;
+          preview.hidden = false;
+          pickImage.textContent = "Change Picture";
+        };
+        reader.readAsDataURL(file);
+      });
+      input.click();
     });
-    area.querySelectorAll(".del").forEach((b) =>
-      b.addEventListener("click", async () => {
-        if (!confirm("Remove this pricing tier?")) return;
-        await deleteTier(b.dataset.id);
-        await reload();
-      })
-    );
-  }
 
-  // ---------- Product detail ----------
-  async function renderProductDetail(id) {
-    appbarTitle.textContent = "Product Detail";
-    const products = await getProducts(state.user.id);
-    const product = products.find((p) => p.id === id);
-    if (!product) {
-      view.innerHTML = `<div class="empty"><h2>Product not found.</h2><button class="btn btn-secondary" id="back">Back</button></div>`;
-      view.querySelector("#back").addEventListener("click", () => (location.hash = "#/"));
-      return;
+    function close() {
+      overlay.hidden = true;
+      overlay.innerHTML = "";
     }
-    const tiers = await getTiers(product.id);
-    product.pricingTiers = tiers;
-    const best = tiers.slice().sort((a, b) => a.minQty - b.minQty)[0];
-    const yourPrice = best ? best.price : product.marketPrice;
 
-    const media = product.imageUri
-      ? `<img class="detail-img" src="${esc(product.imageUri)}" alt="${esc(product.name)}" />`
-      : `<div class="detail-img ph">No Image</div>`;
-    const savings = product.marketPrice - yourPrice;
-    const percent = product.marketPrice > 0 ? ((savings / product.marketPrice) * 100).toFixed(1) : "0.0";
-
-    view.innerHTML = `
-      <h1 class="detail-title">${esc(product.name)}</h1>
-      ${media}
-      <p class="detail-desc">${esc(product.description || "No description provided.")}</p>
-      <div class="card">
-        <div class="price-row">
-          <div class="price-box">
-            <div class="label">Market price</div>
-            <div class="value">$${fmt(product.marketPrice)}</div>
-          </div>
-          <div class="price-divider"></div>
-          <div class="price-box">
-            <div class="label">Your price</div>
-            <div class="value primary">$${fmt(yourPrice)}</div>
-          </div>
-        </div>
-        <div class="savings-row">You save: <b>$${fmt(savings)} (${percent}%)</b></div>
-      </div>
-      ${!best ? `<div class="alert"><div class="badge">!</div><div><div class="a-title">No Pricing Set</div><div class="a-sub">"${esc(product.name)}" has no pricing tiers. Add one so customers can see offers.</div></div></div>` : ""}
-      <div id="tierArea"></div>`;
-
-    const area = view.querySelector("#tierArea");
-    const reloadTiers = async () => {
-      const t = await getTiers(product.id);
-      area.innerHTML = pricingTierHTML(t, product.id);
-      wireTiers(area, product.id, reloadTiers);
-    };
-    area.innerHTML = pricingTierHTML(tiers, product.id);
-    wireTiers(area, product.id, reloadTiers);
+    overlay.querySelector("#cancel").addEventListener("click", close);
+    overlay.addEventListener("click", (e) => {
+      if (e.target === overlay) close();
+    });
+    overlay.querySelector("#save").addEventListener("click", async () => {
+      const customName = overlay.querySelector("#name").value.trim() || name;
+      const priceVal = parseFloat(overlay.querySelector("#price").value);
+      const marketVal = parseFloat(overlay.querySelector("#market").value);
+      try {
+        await upsertCatalogItem({
+          id: items[name] && items[name].id,
+          name,
+          customName,
+          image: imageUri,
+          price: isNaN(priceVal) ? 0 : priceVal,
+          marketPrice: isNaN(marketVal) ? 0 : marketVal,
+        });
+        await refreshCatalog();
+      } catch (e) {
+        toast(e.message || "Could not save item");
+      }
+      close();
+      updateAlertBadge();
+      if (typeof onSaved === "function") onSaved();
+    });
   }
 
-  // ---------- Profile ----------
-  async function renderProfile() {
-    appbarTitle.textContent = "Profile";
+  // Product management / pricing tiers removed — consolidated into the shared catalog.
+
+  // ---------- Profile (modal) ----------
+  function openProfileModal() {
+    const app = document.getElementById("app");
+    let overlay = document.getElementById("profileModal");
+    if (!overlay) {
+      overlay = document.createElement("div");
+      overlay.id = "profileModal";
+      overlay.className = "modal-overlay";
+      overlay.hidden = true;
+      app.appendChild(overlay);
+    }
     const u = state.user;
-    view.innerHTML = `
-      <div class="profile-card">
-        <div class="label">Email</div>
-        <div class="value">${esc(u.email || "—")}</div>
-        <div class="divider"></div>
-        <div class="label">Name</div>
-        <div class="value">${esc(u.fullName || "—")}</div>
-        <div class="divider"></div>
-        <div class="label">Member since</div>
-        <div class="value">${u.createdAt ? new Date(u.createdAt).toLocaleDateString() : "—"}</div>
-      </div>
-      <div style="padding:0 16px">
-        <button class="btn btn-secondary" id="install2">Add Mari Store to Home Screen</button>
-        <button class="btn btn-danger" id="logout" style="margin-top:12px">Logout</button>
+    overlay.innerHTML = `
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2 class="modal-title">Profile</h2>
+          <button class="modal-close" id="close" aria-label="Close">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+          </button>
+        </div>
+        <div class="profile-card">
+          <div class="label">Name</div>
+          <div class="value">${esc(u.fullName || "—")}</div>
+          <div class="divider"></div>
+          <div class="label">Email</div>
+          <div class="value">${esc(u.email || "—")}</div>
+          <div class="divider"></div>
+          <div class="label">Password</div>
+          <div class="value password-row">
+            <span id="pwMask">••••••••</span>
+            <button class="btn-link" id="changePw">Change</button>
+          </div>
+        </div>
+        <div style="padding:0 16px;margin-top:16px">
+          <button class="btn btn-secondary" id="install2">Add Mari Store to Home Screen</button>
+          <button class="btn btn-danger" id="logout" style="margin-top:12px">Logout</button>
+        </div>
       </div>`;
-    view.querySelector("#logout").addEventListener("click", async () => {
+    overlay.hidden = false;
+
+    function close() {
+      overlay.hidden = true;
+      overlay.innerHTML = "";
+    }
+
+    overlay.querySelector("#close").addEventListener("click", close);
+    overlay.addEventListener("click", (e) => {
+      if (e.target === overlay) close();
+    });
+    overlay.querySelector("#logout").addEventListener("click", async () => {
       if (!confirm("Are you sure you want to sign out?")) return;
       await supabase.auth.signOut();
-      window.location.href = "index.html";
+      location.reload();
     });
-    view.querySelector("#install2").addEventListener("click", triggerInstall);
+    overlay.querySelector("#install2").addEventListener("click", triggerInstall);
+    overlay.querySelector("#changePw").addEventListener("click", async () => {
+      const pw = prompt("Enter a new password (min 6 characters):");
+      if (!pw) return;
+      if (pw.length < 6) {
+        toast("Password must be at least 6 characters.");
+        return;
+      }
+      try {
+        const { error } = await supabase.auth.updateUser({ password: pw });
+        if (error) throw error;
+        toast("Password updated.");
+      } catch (e) {
+        toast(authError(e));
+      }
+    });
   }
 
   // ---------- PWA install ----------
@@ -756,17 +950,14 @@
 
   // ---------- Bootstrap ----------
   supabase.auth.getSession().then(({ data: { session } }) => {
-    state.user = session ? mapUser(session.user) : null;
+    if (session) state.user = mapUser(session.user);
+    updatePfp();
     if (AUTH_PAGE) {
-      if (state.user) {
-        window.location.href = "app.html";
-        return;
-      }
       if (!isAuthRoute(currentHash())) location.hash = "#/login";
       else router();
     } else {
-      if (!state.user) {
-        window.location.href = "index.html";
+      if (!session) {
+        window.location.href = "index.html#/login";
         return;
       }
       if (isAuthRoute(currentHash())) location.hash = "#/";
@@ -775,14 +966,18 @@
   });
 
   supabase.auth.onAuthStateChange((_event, session) => {
-    state.user = session ? mapUser(session.user) : null;
+    if (session) state.user = mapUser(session.user);
+    else state.user = { id: null, email: "", fullName: "", createdAt: "" };
+    updatePfp();
     if (AUTH_PAGE) {
-      if (state.user) window.location.href = "app.html";
-      else if (!isAuthRoute(currentHash())) location.hash = "#/login";
+      if (!isAuthRoute(currentHash())) location.hash = "#/login";
       else router();
     } else {
-      if (!state.user) window.location.href = "index.html";
-      else router();
+      if (!session) {
+        window.location.href = "index.html#/login";
+        return;
+      }
+      router();
     }
   });
 
