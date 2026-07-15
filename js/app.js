@@ -46,6 +46,36 @@
     return Number(n).toFixed(2);
   }
 
+  function normUnit(u) {
+    return u === "pc/s" ? "pc/s" : "kg";
+  }
+
+  const UNIT_TOGGLE_HTML = `
+    <div class="field unit-field">
+      <label>Unit</label>
+      <div class="unit-toggle" id="unitToggle">
+        <button type="button" class="unit-opt" data-unit="kg">kg</button>
+        <button type="button" class="unit-opt" data-unit="pc/s">pc/s</button>
+      </div>
+    </div>`;
+
+  function setupUnitToggle(root, initialUnit) {
+    let unit = normUnit(initialUnit);
+    const toggle = root.querySelector("#unitToggle");
+    const opts = toggle.querySelectorAll(".unit-opt");
+    function paint() {
+      opts.forEach((b) => b.classList.toggle("active", b.dataset.unit === unit));
+    }
+    opts.forEach((b) =>
+      b.addEventListener("click", () => {
+        unit = b.dataset.unit;
+        paint();
+      })
+    );
+    paint();
+    return () => unit;
+  }
+
   // ---------- App state ----------
   const state = { user: { id: "preview", email: "preview@example.com", fullName: "Preview", createdAt: new Date().toISOString() } };
 
@@ -66,6 +96,7 @@
       image: r.image_uri || "",
       price: Number(r.price) || 0,
       marketPrice: Number(r.market_price) || 0,
+      unit: r.unit === "pc/s" ? "pc/s" : "kg",
       createdAt: r.created_at,
     }));
   }
@@ -77,6 +108,7 @@
       image_uri: item.image || null,
       price: item.price,
       market_price: item.marketPrice,
+      unit: item.unit === "pc/s" ? "pc/s" : "kg",
       updated_by: state.user.id,
     };
     if (item.id) row.id = item.id;
@@ -352,6 +384,7 @@
         image: it.image,
         price: it.price,
         marketPrice: it.marketPrice,
+        unit: it.unit === "pc/s" ? "pc/s" : "kg",
       };
     });
     return m;
@@ -413,6 +446,7 @@
           const st = items[name] || {};
           const price = st.price != null ? st.price : 0;
           const mkt = st.marketPrice != null ? st.marketPrice : 0;
+          const unit = st.unit === "pc/s" ? "pc/s" : "kg";
           const media = st.image
             ? `<img src="${esc(st.image)}" alt="${esc(name)}" />`
             : `<div class="ph">${esc(name)}</div>`;
@@ -425,11 +459,11 @@
               <div class="card-prices">
                 <div class="price-block">
                   <span class="plabel">Price</span>
-                  <span class="pval">₱${fmt(price)}</span>
+                  <span class="pval">₱${fmt(price)}<span class="punit">/${unit}</span></span>
                 </div>
                 <div class="price-block">
                   <span class="plabel">Market</span>
-                  <span class="pval">₱${fmt(mkt)}</span>
+                  <span class="pval">₱${fmt(mkt)}<span class="punit">/${unit}</span></span>
                 </div>
               </div>
             </div>
@@ -446,6 +480,7 @@
       const displayName = st.customName || name;
       const price = st.price != null ? st.price : 0;
       const mkt = st.marketPrice != null ? st.marketPrice : 0;
+      const unit = normUnit(st.unit);
       modal.innerHTML = `
         <div class="modal-card">
           <h2 class="modal-title">Configure Item</h2>
@@ -462,12 +497,14 @@
               <input class="input" id="market" type="number" step="0.01" min="0" value="${esc(mkt)}" inputmode="decimal" />
             </div>
           </div>
+          ${UNIT_TOGGLE_HTML}
           <div class="modal-actions">
             <button class="btn btn-danger" id="remove">Remove</button>
             <button class="btn btn-primary" id="save">Save</button>
           </div>
         </div>`;
       modal.hidden = false;
+      const getUnit = setupUnitToggle(modal, unit);
 
       let imageUri = st.image || undefined;
       const pickImage = modal.querySelector("#pickImage");
@@ -527,6 +564,7 @@
             image: imageUri,
             price: isNaN(priceVal) ? 0 : priceVal,
             marketPrice: isNaN(marketVal) ? 0 : marketVal,
+            unit: getUnit(),
           });
           await refreshCatalog();
           items = catalogItems();
@@ -581,12 +619,14 @@
             <input class="input" id="market" type="number" step="0.01" min="0" placeholder="0.00" inputmode="decimal" />
           </div>
         </div>
+        ${UNIT_TOGGLE_HTML}
         <div class="modal-actions">
           <button class="btn btn-secondary" id="cancel">Cancel</button>
           <button class="btn btn-primary" id="save">Save</button>
         </div>
       </div>`;
     overlay.hidden = false;
+    const getUnit = setupUnitToggle(overlay, "kg");
 
     let imageUri = undefined;
     const pickImage = overlay.querySelector("#pickImage");
@@ -634,6 +674,7 @@
           image: imageUri,
           price: isNaN(priceVal) ? 0 : priceVal,
           marketPrice: isNaN(marketVal) ? 0 : marketVal,
+          unit: getUnit(),
         });
         await refreshCatalog();
       } catch (e) {
@@ -740,6 +781,7 @@
     const displayName = st.customName || name;
     const price = st.price != null ? st.price : 0;
     const mkt = st.marketPrice != null ? st.marketPrice : 0;
+    const unit = normUnit(st.unit);
     overlay.innerHTML = `
       <div class="modal-card">
         <h2 class="modal-title">Configure Item</h2>
@@ -756,12 +798,14 @@
             <input class="input" id="market" type="number" step="0.01" min="0" value="${esc(mkt)}" inputmode="decimal" />
           </div>
         </div>
+        ${UNIT_TOGGLE_HTML}
         <div class="modal-actions">
           <button class="btn btn-secondary" id="cancel">Cancel</button>
           <button class="btn btn-primary" id="save">Save</button>
         </div>
       </div>`;
     overlay.hidden = false;
+    const getUnit = setupUnitToggle(overlay, unit);
 
     let imageUri = st.image || undefined;
     const pickImage = overlay.querySelector("#pickImage");
@@ -806,6 +850,7 @@
           image: imageUri,
           price: isNaN(priceVal) ? 0 : priceVal,
           marketPrice: isNaN(marketVal) ? 0 : marketVal,
+          unit: getUnit(),
         });
         await refreshCatalog();
       } catch (e) {

@@ -10,10 +10,14 @@ create table if not exists public.catalog_items (
   image_uri text,
   price numeric not null default 0,
   market_price numeric not null default 0,
+  unit text not null default 'kg',
   updated_by uuid references auth.users(id),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- Migration: add the unit column to an existing table (safe if already present).
+alter table public.catalog_items add column if not exists unit text not null default 'kg';
 
 create index if not exists catalog_items_name_idx on public.catalog_items(name);
 
