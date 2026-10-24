@@ -11,7 +11,7 @@ create table if not exists public.catalog_items (
   price numeric not null default 0,
   market_price numeric not null default 0,
   unit text not null default 'kg',
-  updated_by uuid references auth.users(id),
+  updated_by uuid,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -45,14 +45,52 @@ values
   ('Bellpepper',0,0)
 on conflict (name) do nothing;
 
--- Username login helper (used by app.js sign-in)
-create or replace function public.get_email_by_username(p_username text)
-returns text
+-- App authentication code (single shared code, stored as a bcrypt hash)
+-- Replaces username/password + Supabase Auth email flows.
+-- ============================================================================
+create table if not exists public.app_auth (
+  id uuid primary key default gen_random_uuid(),
+  code_hash text not null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.app_auth enable row level security;
+
+drop policy if exists "Anyone can read app auth hash" on public.app_auth;
+create policy "Anyone can read app auth hash" on public.app_auth
+  for select using (true);
+
+drop policy if exists "Anyone can insert app auth code" on public.app_auth;
+create policy "Anyone can insert app auth code" on public.app_auth
+  for insert with check (true);
+
+-- Verify the entered code against the stored bcrypt hash
+create or replace function public.verify_auth_code(p_code text)
+returns boolean
 language sql
 security definer
-set search_path = public
 as $$
-  select email from auth.users
-  where raw_user_meta_data->>'username' = p_username
-  limit 1;
+  select exists (
+    select 1 from public.app_auth
+    where crypt(p_code, code_hash) = code_hash
+    limit 1
+  );
 $$;
+
+-- First-time setup: store the code hash only when no code exists yet
+create or replace function public.setup_auth_code(p_code text)
+returns void
+language sql
+security definer
+as $$
+  insert into public.app_auth (code_hash)
+  select crypt(p_code, gen_salt('bf'))
+  where not exists (select 1 from public.app_auth);
+$$;
+
+-- Catalog is now accessed via the app code, not Supabase Auth, so allow anon.
+create policy "catalog_read_anon" on public.catalog_items
+  for select to anon using (true);
+
+create policy "catalog_write_anon" on public.catalog_items
+  for all to anon using (true) with check (true);
