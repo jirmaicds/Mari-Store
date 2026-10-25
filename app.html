@@ -56,7 +56,7 @@
         </select>
         <div class="unit-toggle" id="add-unit-toggle">
           <button type="button" class="unit-opt" data-unit="kg">kg</button>
-          <button type="button" class="unit-opt" data-unit="pc/s">pcs</button>
+          <button type="button" class="unit-opt" data-unit="pc">pc</button>
         </div>
         <div class="modal-actions">
           <button class="btn btn-secondary" id="add-cancel">Cancel</button>
@@ -127,7 +127,7 @@
             <label>Unit</label>
             <div class="unit-toggle" id="detail-unit-toggle">
               <button type="button" class="unit-opt" data-unit="kg">kg</button>
-              <button type="button" class="unit-opt" data-unit="pc/s">pcs</button>
+              <button type="button" class="unit-opt" data-unit="pc">pc</button>
             </div>
           </div>
           <div class="modal-actions">
@@ -141,89 +141,139 @@
 
   <div id="toast" class="toast" hidden></div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
   <script>
     (function () {
-      const STORAGE_KEY = 'mari-store-products';
-       const DEFAULTS = [];
+      const supabase = window.supabase.createClient(
+        window.MARI_CONFIG.SUPABASE_URL,
+        window.MARI_CONFIG.SUPABASE_ANON_KEY
+      );
+      const TABLE = 'items';
 
-      function loadProducts() {
-        try {
-          const raw = localStorage.getItem(STORAGE_KEY);
-          if (raw) return JSON.parse(raw);
-        } catch (e) {}
-        return DEFAULTS.slice();
-      }
-       function saveProducts() {
-         if (!grid) return;
-         const items = [];
-        grid.querySelectorAll('.product-card').forEach(function (card) {
-          items.push({
-            name: card.dataset.name,
-            price: parseFloat(card.dataset.price) || 0,
-            market: parseFloat(card.dataset.market) || 0,
-            unit: card.dataset.unit || 'kg',
-            category: card.dataset.category || 'Other',
-          });
-        });
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(items)); } catch (e) {}
-      }
+      const search = document.getElementById('search');
+      const grid = document.getElementById('grid');
+      const filterBar = document.getElementById('filter-bar');
+      const hint = document.getElementById('search-hint');
+      const toastEl = document.getElementById('toast');
 
       let toastTimer;
       function showToast(msg) {
-        const toastEl = document.getElementById('toast');
         toastEl.textContent = msg;
         toastEl.hidden = false;
         clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => { toastEl.hidden = true; }, 2600);
+        toastTimer = setTimeout(function () { toastEl.hidden = true; }, 2600);
       }
 
-        function renderProducts(items) {
-          if (!grid) return;
-          grid.innerHTML = '';
-          const hint = document.getElementById('search-hint');
-          if (hint) hint.style.display = items && items.length ? 'none' : '';
-          items.slice().sort(function (a, b) {
-            return String(a.name).localeCompare(String(b.name));
-          }).forEach(function (d) {
-          const card = document.createElement('div');
+      function normUnit(u) {
+        return u === 'pc' || u === 'pc/s' ? 'pc' : 'kg';
+      }
+      function dispUnit(u) {
+        return u === 'pc' ? 'pc' : 'kg';
+      }
+
+      async function loadProducts() {
+        const { data, error } = await supabase
+          .from(TABLE)
+          .select('id, name, price, unit, category')
+          .order('name', { ascending: true });
+        if (error) {
+          console.error(error);
+          showToast('Failed to load items.');
+          return [];
+        }
+        return (data || []).map(function (r) {
+          return {
+            id: r.id,
+            name: r.name,
+            price: Number(r.price) || 0,
+            unit: normUnit(r.unit),
+            category: r.category || 'Other',
+          };
+        });
+      }
+
+      async function saveProduct(product) {
+        const row = {
+          name: product.name,
+          price: product.price,
+          unit: product.unit === 'pc' ? 'pc' : 'kg',
+          category: product.category || 'Other',
+        };
+        if (product.id) {
+          const { error } = await supabase.from(TABLE).update(row).eq('id', product.id);
+          if (error) throw error;
+          return;
+        }
+        const { error } = await supabase.from(TABLE).insert(row);
+        if (error) throw error;
+      }
+
+      async function removeProduct(id) {
+        const { error } = await supabase.from(TABLE).delete().eq('id', id);
+        if (error) throw error;
+      }
+
+      function renderProducts(items) {
+        if (!grid) return;
+        grid.innerHTML = '';
+        if (hint) hint.style.display = items && items.length ? 'none' : '';
+        items.slice().sort(function (a, b) {
+          return String(a.name).localeCompare(String(b.name));
+        }).forEach(function (d) {
+          var card = document.createElement('div');
           card.className = 'product-card';
+          card.dataset.id = d.id;
           card.dataset.name = d.name;
           card.dataset.price = d.price;
-          card.dataset.market = d.market;
           card.dataset.unit = d.unit;
           card.dataset.category = d.category || 'Other';
           card.innerHTML = `
             <div class="content">
               <div class="name">${d.name}</div>
               <div class="divider"></div>
-              <div class="market">₱${d.price.toFixed(0)} <span class="unit">${d.unit === 'pc/s' ? 'pcs' : 'kg'}</span></div>
+              <div class="market">₱${d.price.toFixed(0)} <span class="unit">${dispUnit(d.unit)}</span></div>
             </div>`;
           grid.appendChild(card);
         });
       }
 
-      const search = document.getElementById('search');
-      const grid = document.getElementById('grid');
-      const filterBar = document.getElementById('filter-bar');
+      async function refresh() {
+        renderProducts(await loadProducts());
+        applyFilter();
+      }
 
-       function applyFilter() {
-         if (!grid) return;
-         const q = search.value.trim().toLowerCase();
-        const active = filterBar ? filterBar.querySelector('.filter-btn.active') : null;
-        const category = active ? active.dataset.filter : 'all';
+      function findCardByName(name) {
+        return Array.from(grid.querySelectorAll('.product-card')).find(function (card) {
+          return card.querySelector('.name').textContent === name;
+        });
+      }
+
+      function applyFilter() {
+        if (!grid) return;
+        const q = search.value.trim().toLowerCase();
+        var active = filterBar ? filterBar.querySelector('.filter-btn.active') : null;
+        var category = active ? active.dataset.filter : 'all';
         grid.querySelectorAll('.product-card').forEach(function (card) {
-          const name = card.querySelector('.name').textContent.toLowerCase();
-          const cat = card.dataset.category || 'Other';
-          const matchesSearch = name.includes(q);
-          const matchesCat = category === 'all' || cat === category;
+          var name = card.querySelector('.name').textContent.toLowerCase();
+          var cat = card.dataset.category || 'Other';
+          var matchesSearch = name.includes(q);
+          var matchesCat = category === 'all' || cat === category;
           card.style.display = matchesSearch && matchesCat ? '' : 'none';
         });
       }
 
+      // Realtime: reflect adds, updates, and removals made by other users
+      supabase.channel('catalog-changes')
+        .on('postgres_changes', { event: '*', schema: 'public', table: TABLE }, function () {
+          refresh();
+        })
+        .subscribe();
+
       search.addEventListener('input', applyFilter);
       if (filterBar) {
         filterBar.addEventListener('click', function (e) {
-          const btn = e.target.closest('.filter-btn');
+          var btn = e.target.closest('.filter-btn');
           if (!btn) return;
           filterBar.querySelectorAll('.filter-btn').forEach(function (b) { b.classList.remove('active'); });
           btn.classList.add('active');
@@ -231,11 +281,11 @@
         });
       }
 
-      const addFab = document.getElementById('add-fab');
-      const addModal = document.getElementById('add-modal');
-      const addName = document.getElementById('add-name');
-      const addPrice = document.getElementById('add-price');
-      const addCategory = document.getElementById('add-category');
+      var addFab = document.getElementById('add-fab');
+      var addModal = document.getElementById('add-modal');
+      var addName = document.getElementById('add-name');
+      var addPrice = document.getElementById('add-price');
+      var addCategory = document.getElementById('add-category');
 
       function openAdd() {
         addName.value = '';
@@ -249,21 +299,21 @@
       }
 
       function setupUnitToggle(root, initialUnit) {
-        let unit = initialUnit === 'pc/s' ? 'pc/s' : 'kg';
-        const toggle = root.querySelector('.unit-toggle');
-        if (!toggle) return () => unit;
-        const opts = toggle.querySelectorAll('.unit-opt');
+        var unit = normUnit(initialUnit);
+        var toggle = root.querySelector('.unit-toggle');
+        if (!toggle) return function () { return unit; };
+        var opts = toggle.querySelectorAll('.unit-opt');
         function paint() {
-          opts.forEach((b) => b.classList.toggle('active', b.dataset.unit === unit));
+          opts.forEach(function (b) { b.classList.toggle('active', b.dataset.unit === unit); });
         }
-        opts.forEach((b) =>
-          b.addEventListener('click', () => {
+        opts.forEach(function (b) {
+          b.addEventListener('click', function () {
             unit = b.dataset.unit;
             paint();
-          })
-        );
+          });
+        });
         paint();
-        return () => unit;
+        return function () { return unit; };
       }
 
       addFab.addEventListener('click', openAdd);
@@ -272,70 +322,61 @@
       addModal.addEventListener('click', function (e) {
         if (e.target === addModal) closeAdd();
       });
-      let addGetUnit = setupUnitToggle(addModal, 'kg');
-      document.getElementById('add-save').addEventListener('click', function () {
-        const name = addName.value.trim();
+      var addGetUnit = setupUnitToggle(addModal, 'kg');
+      document.getElementById('add-save').addEventListener('click', async function () {
+        var name = addName.value.trim();
         if (!name) {
           alert('Item name is required.');
           addName.focus();
           return;
         }
-        const price = parseFloat(addPrice.value) || 0;
-        const unit = addGetUnit();
-        const category = addCategory ? addCategory.value : 'Other';
-
-        const card = document.createElement('div');
-        card.className = 'product-card';
-        card.dataset.name = name;
-        card.dataset.price = price;
-        card.dataset.unit = unit;
-        card.dataset.category = category;
-        card.innerHTML = `
-          <div class="content">
-            <div class="name">${name}</div>
-            <div class="divider"></div>
-            <div class="market">₱${price.toFixed(0)} <span class="unit">${unit === 'pc/s' ? 'pcs' : 'kg'}</span></div>
-          </div>`;
-         if (grid) grid.appendChild(card);
-         saveProducts();
-         closeAdd();
-         if (grid) { renderProducts(loadProducts()); applyFilter(); }
-        showToast('Added "' + name + '"');
+        var price = parseFloat(addPrice.value) || 0;
+        var unit = addGetUnit();
+        var category = addCategory ? addCategory.value : 'Other';
+        try {
+          await saveProduct({ name: name, price: price, unit: unit, category: category });
+          await refresh();
+          closeAdd();
+          showToast('Added "' + name + '"');
+        } catch (e) {
+          alert('Could not add item: ' + (e.message || e));
+        }
       });
 
-      const detailModal = document.getElementById('detail-modal');
-      const detailName = document.getElementById('detail-name');
-      const detailPrice = document.getElementById('detail-price');
-      const detailUnit = document.getElementById('detail-unit');
-      const detailView = document.getElementById('detail-view');
-      const detailEditView = document.getElementById('detail-edit-view');
-      const detailEditName = document.getElementById('detail-edit-name');
-      const detailEditPrice = document.getElementById('detail-edit-price');
-      const detailEditCategory = document.getElementById('detail-edit-category');
+      var detailModal = document.getElementById('detail-modal');
+      var detailName = document.getElementById('detail-name');
+      var detailPrice = document.getElementById('detail-price');
+      var detailUnit = document.getElementById('detail-unit');
+      var detailView = document.getElementById('detail-view');
+      var detailEditView = document.getElementById('detail-edit-view');
+      var detailEditName = document.getElementById('detail-edit-name');
+      var detailEditPrice = document.getElementById('detail-edit-price');
+      var detailEditCategory = document.getElementById('detail-edit-category');
 
-      let currentCard = null;
-      let detailGetUnit = null;
+      var currentCard = null;
+      var detailGetUnit = null;
 
       function openDetail(card) {
         currentCard = card;
-        const name = card.querySelector('.name').textContent;
-        const price = parseFloat(card.dataset.price) || 0;
-        const unit = card.dataset.unit === 'pc/s' ? 'pc/s' : 'kg';
+        var name = card.querySelector('.name').textContent;
+        var price = parseFloat(card.dataset.price) || 0;
+        var unit = normUnit(card.dataset.unit);
         detailName.textContent = name;
         detailPrice.textContent = '₱' + price.toFixed(2);
-        detailUnit.textContent = unit === 'pc/s' ? 'pcs' : 'kg';
+        detailUnit.textContent = dispUnit(unit);
         detailView.hidden = false;
         detailEditView.hidden = true;
         detailModal.hidden = false;
       }
       function closeDetail() {
         detailModal.hidden = true;
+        currentCard = null;
       }
 
       function enterEdit() {
-        const name = currentCard.querySelector('.name').textContent;
-        const price = parseFloat(currentCard.dataset.price) || 0;
-        const unit = currentCard.dataset.unit === 'pc/s' ? 'pc/s' : 'kg';
+        var name = currentCard.querySelector('.name').textContent;
+        var price = parseFloat(currentCard.dataset.price) || 0;
+        var unit = normUnit(currentCard.dataset.unit);
         detailEditName.value = name;
         detailEditPrice.value = price ? price : '';
         if (detailEditCategory) detailEditCategory.value = currentCard.dataset.category || 'Other';
@@ -350,62 +391,63 @@
         detailEditView.hidden = true;
       }
 
-      detailEditName.addEventListener('focus', () => detailEditName.select());
-      detailEditPrice.addEventListener('focus', () => detailEditPrice.select());
+      detailEditName.addEventListener('focus', function () { detailEditName.select(); });
+      detailEditPrice.addEventListener('focus', function () { detailEditPrice.select(); });
 
-       if (grid) grid.addEventListener('click', function (e) {
-         const card = e.target.closest('.product-card');
-         if (card) openDetail(card);
-       });
-       document.getElementById('detail-close').addEventListener('click', closeDetail);
-       document.getElementById('detail-remove').addEventListener('click', function () {
-         if (!currentCard) return;
-         const name = currentCard.dataset.name;
-         document.getElementById('confirm-msg').textContent = 'Are you sure to delete this item: ' + name + '?';
-         document.getElementById('confirm-modal').hidden = false;
-         document.getElementById('confirm-ok').onclick = function () {
-           currentCard.remove();
-           saveProducts();
-           document.getElementById('confirm-modal').hidden = true;
-           closeDetail();
-           applyFilter();
-         };
-         document.getElementById('confirm-cancel').onclick = function () {
-           document.getElementById('confirm-modal').hidden = true;
-         };
-       });
+      if (grid) grid.addEventListener('click', function (e) {
+        var card = e.target.closest('.product-card');
+        if (card) openDetail(card);
+      });
+      document.getElementById('detail-close').addEventListener('click', closeDetail);
+      document.getElementById('detail-remove').addEventListener('click', function () {
+        if (!currentCard) return;
+        var name = currentCard.dataset.name;
+        var id = currentCard.dataset.id;
+        document.getElementById('confirm-msg').textContent = 'Are you sure to delete this item: ' + name + '?';
+        document.getElementById('confirm-modal').hidden = false;
+        document.getElementById('confirm-ok').onclick = async function () {
+          try {
+            if (id) await removeProduct(id);
+            await refresh();
+          } catch (e) {
+            alert('Could not remove item: ' + (e.message || e));
+          }
+          document.getElementById('confirm-modal').hidden = true;
+          closeDetail();
+        };
+        document.getElementById('confirm-cancel').onclick = function () {
+          document.getElementById('confirm-modal').hidden = true;
+        };
+      });
       detailModal.addEventListener('click', function (e) {
         if (e.target === detailModal) closeDetail();
       });
       document.getElementById('detail-edit').addEventListener('click', enterEdit);
       document.getElementById('detail-cancel').addEventListener('click', exitEdit);
-      document.getElementById('detail-save').addEventListener('click', function () {
+      document.getElementById('detail-save').addEventListener('click', async function () {
         if (!currentCard) return;
-        const name = detailEditName.value.trim();
+        var name = detailEditName.value.trim();
         if (!name) {
           alert('Item name is required.');
           detailEditName.focus();
           return;
         }
-        const price = parseFloat(detailEditPrice.value) || 0;
-        const unit = detailGetUnit ? detailGetUnit() : (currentCard.dataset.unit || 'kg');
-        const category = detailEditCategory ? detailEditCategory.value : (currentCard.dataset.category || 'Other');
-
-        currentCard.dataset.name = name;
-        currentCard.dataset.price = price;
-        currentCard.dataset.unit = unit;
-        currentCard.dataset.category = category;
-        currentCard.querySelector('.name').textContent = name;
-        currentCard.querySelector('.market').innerHTML =
-          '₱' + price.toFixed(0) + ' <span class="unit">' + (unit === 'pc/s' ? 'pcs' : 'kg') + '</span>';
-
-        saveProducts();
-        exitEdit();
-        openDetail(currentCard);
-        applyFilter();
+        var price = parseFloat(detailEditPrice.value) || 0;
+        var unit = detailGetUnit ? detailGetUnit() : normUnit(currentCard.dataset.unit);
+        var category = detailEditCategory ? detailEditCategory.value : (currentCard.dataset.category || 'Other');
+        try {
+          await saveProduct({ id: currentCard.dataset.id || undefined, name: name, price: price, unit: unit, category: category });
+          await refresh();
+          var card = findCardByName(name);
+          if (card) openDetail(card); else closeDetail();
+          applyFilter();
+          showToast('Saved "' + name + '"');
+        } catch (e) {
+          alert('Could not save item: ' + (e.message || e));
+        }
       });
 
-       if (grid) { renderProducts(loadProducts()); applyFilter(); }
+      refresh();
     })();
   </script>
 </body>
