@@ -1,56 +1,412 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#15803d">
   <title>Mari Store</title>
   <link rel="stylesheet" href="css/styles.css?v=4">
 </head>
 <body>
   <div id="app">
-    <header id="appbar" class="appbar">
-      <span id="appbar-title" class="appbar-title">
-        <svg class="appbar-logo" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-          <path d="M3 6h18l-1.6 9.2a2 2 0 0 1-2 1.8H6.6a2 2 0 0 1-2-1.8L3 6Z"
-                fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
-          <path d="M8.5 6 12 3l3.5 3" fill="none" stroke="currentColor"
-                stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        Mari Store
-      </span>
-      <div class="appbar-actions">
-        <button id="alert-btn" class="alert-btn" aria-label="Price alerts" hidden>
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
-          <span id="alertBadge" class="alert-badge" hidden></span>
-        </button>
-        <button id="pfp-btn" class="pfp-btn" aria-label="Profile">
-          <span id="pfp-initial">M</span>
-        </button>
-        <button id="install-btn" class="install-btn" hidden>
-          <span class="install-icon">⬇</span> Install
-        </button>
+<header class="appbar">
+        <span class="appbar-title" style="cursor:pointer;text-decoration:none;color:#fff">🧺 Mari Store</span>
+      </header>
+
+    <div class="view">
+      <div>
+          <div class="search-wrap">
+          <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input class="input search-input" id="search" type="search" placeholder="Search Items" maxlength="50" />
+          <button class="add-btn" id="add-fab" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;vertical-align:middle"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Add Item</button>
+        </div>
+
+        <div class="filter-bar" id="filter-bar">
+          <button type="button" class="filter-btn active" data-filter="all">All</button>
+          <button type="button" class="filter-btn" data-filter="Vegetables">Vegetables</button>
+          <button type="button" class="filter-btn" data-filter="Fruits">Fruits</button>
+          <button type="button" class="filter-btn" data-filter="Frozen Foods">Frozen Foods</button>
+          <button type="button" class="filter-btn" data-filter="Drinks">Drinks</button>
+          <button type="button" class="filter-btn" data-filter="Candies">Candies</button>
+          <button type="button" class="filter-btn" data-filter="Other">Other</button>
+        </div>
       </div>
-    </header>
+      
 
-    <main id="view" class="view"></main>
+      <p class="search-hint" id="search-hint">No Items Yet</p>
+      <div class="product-grid" id="grid"></div>
+    </div>
 
-    <button class="add-fab-float" id="add-fab-float" aria-label="Add product">
-      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-    </button>
 
-    <div id="toast" class="toast" hidden></div>
+    <div id="add-modal" class="modal-overlay" hidden>
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2 class="modal-title">Add Item</h2>
+          <button class="modal-close" id="add-close" aria-label="Close">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+          </button>
+        </div>
+        <input class="input" id="add-name" type="text" placeholder="Item name" maxlength="100" />
+        <input class="input" id="add-price" type="number" step="0.01" min="0" placeholder="Your price (₱)" inputmode="decimal" />
+        <select class="input" id="add-category">
+          <option value="Vegetables">Vegetables</option>
+          <option value="Fruits">Fruits</option>
+          <option value="Frozen Foods">Frozen Foods</option>
+          <option value="Drinks">Drinks</option>
+          <option value="Candies">Candies</option>
+          <option value="Other">Other</option>
+        </select>
+        <div class="unit-toggle" id="add-unit-toggle">
+          <button type="button" class="unit-opt" data-unit="kg">kg</button>
+          <button type="button" class="unit-opt" data-unit="pc/s">pcs</button>
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-secondary" id="add-cancel">Cancel</button>
+          <button class="btn btn-primary" id="add-save">Save</button>
+        </div>
+      </div>
+    </div>
 
-    <div id="install-hint" class="install-hint" hidden>
-      <div class="install-hint-card">
-        <p id="install-hint-text"></p>
-        <button id="install-hint-close" class="btn btn-primary">Got it</button>
+    <div id="confirm-modal" class="modal-overlay" hidden style="z-index:1000">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2 class="modal-title">Confirm Delete</h2>
+        </div>
+        <p id="confirm-msg" style="padding:8px 0"></p>
+        <div class="modal-actions">
+          <button class="btn btn-secondary" id="confirm-cancel">Cancel</button>
+          <button class="btn btn-danger" id="confirm-ok">Remove</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="detail-modal" class="modal-overlay" hidden>
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2 class="modal-title" id="detail-name">Item</h2>
+          <button class="modal-close" id="detail-close" aria-label="Close">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+          </button>
+        </div>
+        <div id="detail-view">
+          <div class="price-row" style="margin-bottom:16px">
+            <div class="price-box">
+              <div class="label">Your Price</div>
+              <div class="value primary" id="detail-price">₱0.00</div>
+            </div>
+            <div class="price-divider"></div>
+            <div class="price-box">
+              <div class="label">Unit</div>
+              <div class="value" id="detail-unit">kg</div>
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button class="btn btn-secondary" id="detail-edit">Edit</button>
+            <button class="btn btn-danger" id="detail-remove">Remove</button>
+          </div>
+        </div>
+        <div id="detail-edit-view" hidden>
+          <div class="field">
+            <label for="detail-edit-name">Item name</label>
+            <input class="input" id="detail-edit-name" type="text" placeholder="Item name" maxlength="100" />
+          </div>
+          <div class="field">
+            <label for="detail-edit-price">Your price (₱)</label>
+            <input class="input" id="detail-edit-price" type="number" step="0.01" min="0" placeholder="0.00" inputmode="decimal" />
+          </div>
+          <div class="field">
+            <label for="detail-edit-category">Category</label>
+            <select class="input" id="detail-edit-category">
+              <option value="Vegetables">Vegetables</option>
+              <option value="Fruits">Fruits</option>
+              <option value="Frozen Foods">Frozen Foods</option>
+              <option value="Drinks">Drinks</option>
+              <option value="Candies">Candies</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Unit</label>
+            <div class="unit-toggle" id="detail-unit-toggle">
+              <button type="button" class="unit-opt" data-unit="kg">kg</button>
+              <button type="button" class="unit-opt" data-unit="pc/s">pcs</button>
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button class="btn btn-secondary" id="detail-cancel">Cancel</button>
+            <button class="btn btn-primary" id="detail-save">Save</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/config.js"></script>
-  <script src="js/app.js"></script>
+  <div id="toast" class="toast" hidden></div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'mari-store-products';
+       const DEFAULTS = [];
+
+      function loadProducts() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) return JSON.parse(raw);
+        } catch (e) {}
+        return DEFAULTS.slice();
+      }
+       function saveProducts() {
+         if (!grid) return;
+         const items = [];
+        grid.querySelectorAll('.product-card').forEach(function (card) {
+          items.push({
+            name: card.dataset.name,
+            price: parseFloat(card.dataset.price) || 0,
+            market: parseFloat(card.dataset.market) || 0,
+            unit: card.dataset.unit || 'kg',
+            category: card.dataset.category || 'Other',
+          });
+        });
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(items)); } catch (e) {}
+      }
+
+      let toastTimer;
+      function showToast(msg) {
+        const toastEl = document.getElementById('toast');
+        toastEl.textContent = msg;
+        toastEl.hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { toastEl.hidden = true; }, 2600);
+      }
+
+        function renderProducts(items) {
+          if (!grid) return;
+          grid.innerHTML = '';
+          const hint = document.getElementById('search-hint');
+          if (hint) hint.style.display = items && items.length ? 'none' : '';
+          items.slice().sort(function (a, b) {
+            return String(a.name).localeCompare(String(b.name));
+          }).forEach(function (d) {
+          const card = document.createElement('div');
+          card.className = 'product-card';
+          card.dataset.name = d.name;
+          card.dataset.price = d.price;
+          card.dataset.market = d.market;
+          card.dataset.unit = d.unit;
+          card.dataset.category = d.category || 'Other';
+          card.innerHTML = `
+            <div class="content">
+              <div class="name">${d.name}</div>
+              <div class="divider"></div>
+              <div class="market">₱${d.price.toFixed(0)} <span class="unit">${d.unit === 'pc/s' ? 'pcs' : 'kg'}</span></div>
+            </div>`;
+          grid.appendChild(card);
+        });
+      }
+
+      const search = document.getElementById('search');
+      const grid = document.getElementById('grid');
+      const filterBar = document.getElementById('filter-bar');
+
+       function applyFilter() {
+         if (!grid) return;
+         const q = search.value.trim().toLowerCase();
+        const active = filterBar ? filterBar.querySelector('.filter-btn.active') : null;
+        const category = active ? active.dataset.filter : 'all';
+        grid.querySelectorAll('.product-card').forEach(function (card) {
+          const name = card.querySelector('.name').textContent.toLowerCase();
+          const cat = card.dataset.category || 'Other';
+          const matchesSearch = name.includes(q);
+          const matchesCat = category === 'all' || cat === category;
+          card.style.display = matchesSearch && matchesCat ? '' : 'none';
+        });
+      }
+
+      search.addEventListener('input', applyFilter);
+      if (filterBar) {
+        filterBar.addEventListener('click', function (e) {
+          const btn = e.target.closest('.filter-btn');
+          if (!btn) return;
+          filterBar.querySelectorAll('.filter-btn').forEach(function (b) { b.classList.remove('active'); });
+          btn.classList.add('active');
+          applyFilter();
+        });
+      }
+
+      const addFab = document.getElementById('add-fab');
+      const addModal = document.getElementById('add-modal');
+      const addName = document.getElementById('add-name');
+      const addPrice = document.getElementById('add-price');
+      const addCategory = document.getElementById('add-category');
+
+      function openAdd() {
+        addName.value = '';
+        addPrice.value = '';
+        if (addCategory) addCategory.value = 'Vegetables';
+        addModal.hidden = false;
+        addName.focus();
+      }
+      function closeAdd() {
+        addModal.hidden = true;
+      }
+
+      function setupUnitToggle(root, initialUnit) {
+        let unit = initialUnit === 'pc/s' ? 'pc/s' : 'kg';
+        const toggle = root.querySelector('.unit-toggle');
+        if (!toggle) return () => unit;
+        const opts = toggle.querySelectorAll('.unit-opt');
+        function paint() {
+          opts.forEach((b) => b.classList.toggle('active', b.dataset.unit === unit));
+        }
+        opts.forEach((b) =>
+          b.addEventListener('click', () => {
+            unit = b.dataset.unit;
+            paint();
+          })
+        );
+        paint();
+        return () => unit;
+      }
+
+      addFab.addEventListener('click', openAdd);
+      document.getElementById('add-close').addEventListener('click', closeAdd);
+      document.getElementById('add-cancel').addEventListener('click', closeAdd);
+      addModal.addEventListener('click', function (e) {
+        if (e.target === addModal) closeAdd();
+      });
+      let addGetUnit = setupUnitToggle(addModal, 'kg');
+      document.getElementById('add-save').addEventListener('click', function () {
+        const name = addName.value.trim();
+        if (!name) {
+          alert('Item name is required.');
+          addName.focus();
+          return;
+        }
+        const price = parseFloat(addPrice.value) || 0;
+        const unit = addGetUnit();
+        const category = addCategory ? addCategory.value : 'Other';
+
+        const card = document.createElement('div');
+        card.className = 'product-card';
+        card.dataset.name = name;
+        card.dataset.price = price;
+        card.dataset.unit = unit;
+        card.dataset.category = category;
+        card.innerHTML = `
+          <div class="content">
+            <div class="name">${name}</div>
+            <div class="divider"></div>
+            <div class="market">₱${price.toFixed(0)} <span class="unit">${unit === 'pc/s' ? 'pcs' : 'kg'}</span></div>
+          </div>`;
+         if (grid) grid.appendChild(card);
+         saveProducts();
+         closeAdd();
+         if (grid) { renderProducts(loadProducts()); applyFilter(); }
+        showToast('Added "' + name + '"');
+      });
+
+      const detailModal = document.getElementById('detail-modal');
+      const detailName = document.getElementById('detail-name');
+      const detailPrice = document.getElementById('detail-price');
+      const detailUnit = document.getElementById('detail-unit');
+      const detailView = document.getElementById('detail-view');
+      const detailEditView = document.getElementById('detail-edit-view');
+      const detailEditName = document.getElementById('detail-edit-name');
+      const detailEditPrice = document.getElementById('detail-edit-price');
+      const detailEditCategory = document.getElementById('detail-edit-category');
+
+      let currentCard = null;
+      let detailGetUnit = null;
+
+      function openDetail(card) {
+        currentCard = card;
+        const name = card.querySelector('.name').textContent;
+        const price = parseFloat(card.dataset.price) || 0;
+        const unit = card.dataset.unit === 'pc/s' ? 'pc/s' : 'kg';
+        detailName.textContent = name;
+        detailPrice.textContent = '₱' + price.toFixed(2);
+        detailUnit.textContent = unit === 'pc/s' ? 'pcs' : 'kg';
+        detailView.hidden = false;
+        detailEditView.hidden = true;
+        detailModal.hidden = false;
+      }
+      function closeDetail() {
+        detailModal.hidden = true;
+      }
+
+      function enterEdit() {
+        const name = currentCard.querySelector('.name').textContent;
+        const price = parseFloat(currentCard.dataset.price) || 0;
+        const unit = currentCard.dataset.unit === 'pc/s' ? 'pc/s' : 'kg';
+        detailEditName.value = name;
+        detailEditPrice.value = price ? price : '';
+        if (detailEditCategory) detailEditCategory.value = currentCard.dataset.category || 'Other';
+        detailView.hidden = true;
+        detailEditView.hidden = false;
+        detailGetUnit = setupUnitToggle(detailModal, unit);
+        detailEditName.focus();
+        detailEditName.select();
+      }
+      function exitEdit() {
+        detailView.hidden = false;
+        detailEditView.hidden = true;
+      }
+
+      detailEditName.addEventListener('focus', () => detailEditName.select());
+      detailEditPrice.addEventListener('focus', () => detailEditPrice.select());
+
+       if (grid) grid.addEventListener('click', function (e) {
+         const card = e.target.closest('.product-card');
+         if (card) openDetail(card);
+       });
+       document.getElementById('detail-close').addEventListener('click', closeDetail);
+       document.getElementById('detail-remove').addEventListener('click', function () {
+         if (!currentCard) return;
+         const name = currentCard.dataset.name;
+         document.getElementById('confirm-msg').textContent = 'Are you sure to delete this item: ' + name + '?';
+         document.getElementById('confirm-modal').hidden = false;
+         document.getElementById('confirm-ok').onclick = function () {
+           currentCard.remove();
+           saveProducts();
+           document.getElementById('confirm-modal').hidden = true;
+           closeDetail();
+           applyFilter();
+         };
+         document.getElementById('confirm-cancel').onclick = function () {
+           document.getElementById('confirm-modal').hidden = true;
+         };
+       });
+      detailModal.addEventListener('click', function (e) {
+        if (e.target === detailModal) closeDetail();
+      });
+      document.getElementById('detail-edit').addEventListener('click', enterEdit);
+      document.getElementById('detail-cancel').addEventListener('click', exitEdit);
+      document.getElementById('detail-save').addEventListener('click', function () {
+        if (!currentCard) return;
+        const name = detailEditName.value.trim();
+        if (!name) {
+          alert('Item name is required.');
+          detailEditName.focus();
+          return;
+        }
+        const price = parseFloat(detailEditPrice.value) || 0;
+        const unit = detailGetUnit ? detailGetUnit() : (currentCard.dataset.unit || 'kg');
+        const category = detailEditCategory ? detailEditCategory.value : (currentCard.dataset.category || 'Other');
+
+        currentCard.dataset.name = name;
+        currentCard.dataset.price = price;
+        currentCard.dataset.unit = unit;
+        currentCard.dataset.category = category;
+        currentCard.querySelector('.name').textContent = name;
+        currentCard.querySelector('.market').innerHTML =
+          '₱' + price.toFixed(0) + ' <span class="unit">' + (unit === 'pc/s' ? 'pcs' : 'kg') + '</span>';
+
+        saveProducts();
+        exitEdit();
+        openDetail(currentCard);
+        applyFilter();
+      });
+
+       if (grid) { renderProducts(loadProducts()); applyFilter(); }
+    })();
+  </script>
 </body>
 </html>
