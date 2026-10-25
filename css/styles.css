@@ -1210,6 +1210,7 @@ textarea.input {
   body {
     overflow: auto;
     -webkit-text-size-adjust: 100%;
+    background: var(--background);
   }
 
   #app {
