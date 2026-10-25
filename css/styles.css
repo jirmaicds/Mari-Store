@@ -1210,17 +1210,21 @@ textarea.input {
   body {
     overflow: auto;
     -webkit-text-size-adjust: 100%;
-    background: var(--background);
+    background: var(--background) !important;
   }
 
   #app {
-    max-width: 100%;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
     height: 100dvh;
-    border-radius: 0;
-    box-shadow: none;
+    border-radius: 0 !important;
+    box-shadow: none !important;
   }
 
   #app.auth-page {
+    width: 100% !important;
+    max-width: 100% !important;
     height: auto;
     min-height: 100dvh;
     overflow-y: auto;
